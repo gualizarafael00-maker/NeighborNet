@@ -147,8 +147,7 @@ document.addEventListener("click",e=>{
  if(e.target.closest("[data-a=sos]"))return location.href="tel:911";
  const o=e.target.closest("[data-open]");if(o)detail(places.find(x=>x.id==o.dataset.open))});
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.dataset.open)e.target.click()});
-async function load(){if(sb){try{const d=await db("places?select=*&order=name");if(d.length)places=d;
- const r=await db("reviews?select=*");reviews={};r.forEach(x=>(reviews[x.place_id]=reviews[x.place_id]||[]).push({s:x.rating,t:x.comment}))}catch(e){toast("Using sample data: "+e.message.slice(0,120))}}
- view()}
+async function load(){view();if(sb){try{const d=await db("places?select=*&order=name");if(d.length)places=d;
+ const r=await db("reviews?select=*");reviews={};r.forEach(x=>(reviews[x.place_id]=reviews[x.place_id]||[]).push({s:x.rating,t:x.comment}))}catch(e){toast("Using sample data: "+e.message.slice(0,120))}view()}}
 load();
 </script></body></html>
