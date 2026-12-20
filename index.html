@@ -41,7 +41,7 @@ label{display:block;margin:10px 0 4px;font-weight:700}
 dialog{border:0;border-radius:20px 20px 0 0;background:var(--card);color:var(--ink);width:100%;max-width:480px;margin:auto auto 0;padding:18px}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 </style></head><body>
-<div id="app"><header><b>NeighborNet</b><small>Help is closer than you think. · v3</small></header>
+<div id="app"><header><b>NeighborNet</b><small>Help is closer than you think. · v4</small></header>
 <main id="main"></main>
 <nav id="nav"></nav></div>
 <dialog id="dlg"><div id="dbody"></div></dialog><div id="toast" role="status"></div>
@@ -51,7 +51,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 // ---- SUPABASE: paste your values to switch from sample data to your database ----
 const SUPABASE_URL="https://glneeglluuijfhuwmbmj.supabase.co", SUPABASE_ANON_KEY="sb_publishable_ff61tq3CPmtYsLvRwai_sg_0UM4v2BM";
 const sb=(SUPABASE_URL&&SUPABASE_ANON_KEY)?1:null;
-async function db(path,method,body){const r=await fetch(SUPABASE_URL+"/rest/v1/"+path,{method:method||"GET",headers:{apikey:SUPABASE_ANON_KEY,"Content-Type":"application/json",Prefer:"return=representation"},body:body?JSON.stringify(body):undefined});if(!r.ok)throw new Error(r.status+" "+await r.text());return r.json()}
+async function db(path,method,body){const r=await fetch(SUPABASE_URL+"/rest/v1/"+path,{method:method||"GET",headers:{apikey:SUPABASE_ANON_KEY,"Content-Type":"application/json",Prefer:"return=representation",...(user&&user.token?{Authorization:"Bearer "+user.token}:{})},body:body?JSON.stringify(body):undefined});if(!r.ok)throw new Error(r.status+" "+await r.text());return r.json()}
 const CATS=["All","Hospitals","Hotels","Food & cafés","Housing"];
 const ICON={Hospitals:"🏥",Hotels:"🏨","Food & cafés":"🍜",Housing:"🏠"};
 let places=[
@@ -83,9 +83,11 @@ let places=[
 {id:26,name:"Zubuchon",category:"Food & cafés",area:"Cebu City",lat:10.33,lng:123.906,phone:"",hours:"Check before visiting"},
 {id:27,name:"CNT Lechon",category:"Food & cafés",area:"Cebu City",lat:10.3,lng:123.9,phone:"",hours:"Check before visiting"}
 ];
+let user=null,authMode="login";
 let state={tab:"home",cat:"All",q:"",sort:false,pos:null};
 const S=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const W=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+user=S("nn_user",null);
 let saved=S("nn_saved",[]), reviews=S("nn_reviews",{});
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -96,8 +98,18 @@ function card(p){const rv=reviews[p.id]||[],avg=rv.length?(rv.reduce((s,r)=>s+r.
 function filtered(){let l=places.filter(p=>(state.cat==="All"||p.category===state.cat)&&(p.name+p.area+p.category).toLowerCase().includes(state.q.toLowerCase()));
  if(state.pos)l.forEach(p=>p.d=km(state.pos[0],state.pos[1],p.lat,p.lng));
  if(state.sort&&state.pos)l.sort((a,b)=>a.d-b.d);return l}
+async function authCall(path,body){const r=await fetch(SUPABASE_URL+"/auth/v1/"+path,{method:"POST",headers:{apikey:SUPABASE_ANON_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.msg||j.error_description||j.message||"Error "+r.status);return j}
+function authView(){$("nav").innerHTML="";const L=authMode==="login";
+ $("main").innerHTML=`<h2>${L?"Log in":"Create account"}</h2><label for="em">Email</label><input id="em" type="email"><label for="pw">Password (6+ characters)</label><input id="pw" type="password"><p><button class="act" id="go">${L?"Log in":"Sign up"}</button></p><p class="m">${L?"New here?":"Already have an account?"} <button id="sw">${L?"Create account":"Log in"}</button></p>`;
+ $("sw").onclick=()=>{authMode=L?"signup":"login";view()};
+ $("go").onclick=async()=>{const email=$("em").value.trim(),password=$("pw").value;if(!email||password.length<6)return toast("Enter an email and a 6+ character password");
+  try{let u;if(sb){const j=await authCall(L?"token?grant_type=password":"signup",{email,password});if(!j.access_token)return toast("Check your email to confirm, then log in");u={email,token:j.access_token}}
+  else{const acc=S("nn_acc",{});if(L){if(acc[email]!==password)return toast("Wrong email or password")}else{acc[email]=password;W("nn_acc",acc)}u={email}}
+  user=u;W("nn_user",u);state.tab="home";toast(L?"Welcome back":"Account created");view()}catch(e){toast("Failed: "+e.message.slice(0,120))}}}
+function logout(){if(sb&&user&&user.token)fetch(SUPABASE_URL+"/auth/v1/logout",{method:"POST",headers:{apikey:SUPABASE_ANON_KEY,Authorization:"Bearer "+user.token}}).catch(()=>{});user=null;W("nn_user",null);authMode="login";toast("Logged out");view()}
 function view(){
- const nav=[["home","🏠","Home"],["explore","🔎","Explore"],["saved","❤️","Saved"],["add","➕","Add"]];
+ if(!user)return authView();
+ const nav=[["home","🏠","Home"],["explore","🔎","Explore"],["saved","❤️","Saved"],["add","➕","Add"],["me","👤","Profile"]];
  $("nav").innerHTML=nav.map(n=>`<button data-t="${n[0]}" class="${state.tab===n[0]?"on":""}" aria-label="${n[2]}"><span>${n[1]}</span>${n[2]}</button>`).join("");
  const m=$("main");
  if(state.tab==="home"){
@@ -114,6 +126,7 @@ function view(){
   ${l.length?l.map(card).join(""):'<div class="card m">Nothing found. Try another word or category, or add a listing.</div>'}`;
   $("eq").oninput=e=>{state.q=e.target.value;const p=e.target.selectionStart;view();$("eq").focus();$("eq").setSelectionRange(p,p)};
   $("srt").onclick=()=>state.sort?(state.sort=false,view()):locate()}
+ if(state.tab==="me"){m.innerHTML=`<h2>Profile</h2><div class="card"><b>${esc(user.email)}</b><div class="m">Signed in</div></div><p><button class="act" id="out">Log out</button></p>`;$("out").onclick=logout}
  if(state.tab==="saved"){const l=places.filter(p=>saved.includes(p.id));
   m.innerHTML=`<h2>Saved places</h2>`+(l.length?l.map(card).join(""):'<div class="card m">Nothing saved yet. Tap a place, then Save.</div>')}
  if(state.tab==="add"){
